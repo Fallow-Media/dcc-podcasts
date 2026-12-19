@@ -13,7 +13,7 @@ node index.js || status=$?
 
 # Keep 14 days of database backups.
 mkdir -p backups
-sqlite3 meetings.db ".backup 'backups/meetings-$(date +%F).db'"
+sqlite3 data/meetings.db ".backup 'backups/meetings-$(date +%F).db'"
 ls -1t backups/meetings-*.db | tail -n +15 | xargs rm -f --
 
 # Deploy the built site (only if configured; see README).

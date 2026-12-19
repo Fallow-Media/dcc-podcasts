@@ -31,12 +31,14 @@ npm run serve               # local preview on :8002
 
 Runs are protected by a lock file (`tmp/run.lock`), so a scheduled run exits if one is already in progress.
 
-Logs: `logs/run.log`. DB backups (14 days): `backups/`.
+Database: `data/meetings.db` (not in git). Logs: `logs/run.log`. DB backups (14 days): `backups/`.
+
+`scripts/deploy.sh` refuses to publish a feed with fewer episodes than the live one, and the build refuses an empty database or malformed audio URLs.
 
 ## Configuration (`.env`)
 
 ```
-R2_URL=        # public base URL of the bucket, no trailing slash
+R2_URL=        # public base URL of the bucket (https://audio.fallowmedia.com)
 R2_ENDPOINT=   # S3 API endpoint
 R2_KEY=
 R2_SECRET=
