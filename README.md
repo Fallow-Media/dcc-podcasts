@@ -5,7 +5,7 @@ Turns Dublin City Council webcasts into a podcast feed.
 1. Reads the council's webcast feed (`https://dublincity.public-i.tv/core/data/7844`).
 2. For each processed meeting not yet in `meetings.db`, ffmpeg extracts 64 kbps mono MP3 audio straight from the council's video URL.
 3. Uploads the MP3 to Cloudflare R2 (public bucket) and records it in SQLite.
-4. Transcribes episodes with whisper.cpp (`transcribe.js`, newest first; see below).
+4. Transcribes new meetings with whisper.cpp (`transcribe.js`; see below).
 5. Builds the static site and `feed.xml` with Eleventy into `static/dist/`.
 
 The council keeps recordings for about a year, so anything not captured within that window is lost.
@@ -66,6 +66,6 @@ If `scripts/deploy.sh` exists and is executable, `run.sh` calls it after each ru
 
 - Output goes to `data/transcripts/<activity_id>.{vtt,txt}`. Meeting pages show it with clickable timestamps, and the feed links the VTT file with `podcast:transcript`.
 - The scheduled run transcribes for up to 2 hours after fetching new episodes.
-- Backfill: `nohup scripts/backfill-transcripts.sh >> logs/transcripts-backfill.log 2>&1 &`
+- Only meetings held on or after `TRANSCRIBE_SINCE` (default 2026-12-20) are transcribed; the back catalogue is deliberately left out.
 - Each transcript gets a quality score (worst-stretch share of punctuated lines). `QUALITY WARNING` in the log flags a likely Whisper drift. Delete that transcript's files to redo it.
 - To redo a transcript, delete its two files; the next run picks it up.

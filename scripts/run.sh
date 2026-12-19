@@ -17,8 +17,7 @@ deploy() {
 node index.js || status=$?
 deploy
 
-# 2. Transcribe what's missing, newest first, for up to 2 hours.
-#    (Exits at once if a longer backfill run holds the transcription lock.)
+# 2. Transcribe new meetings (held since TRANSCRIBE_SINCE), for up to 2 hours.
 TRANSCRIBE_MAX_MINUTES=120 node transcribe.js || status=$?
 deploy
 

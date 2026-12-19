@@ -1,5 +1,6 @@
 /**
- * Transcribes episodes that don't have a transcript yet, newest first, with
+ * Transcribes meetings held since config.whisper.since that don't have a
+ * transcript yet, newest first, with
  * whisper.cpp. Writes data/transcripts/<activity_id>.{vtt,txt}; the site build
  * publishes them. Separate lock from index.js, so a long backlog never blocks
  * new episodes. Set TRANSCRIBE_MAX_MINUTES to bound a run.
@@ -88,9 +89,11 @@ async function main() {
 		if (!fs.existsSync(f)) throw new Error(`Missing ${f}`);
 	}
 
-	const pending = db.all().filter(r => !hasTranscript(r.activity_id)); // newest first
+	const since = new Date(config.whisper.since);
+	const pending = db.all() // newest first
+		.filter(r => new Date(r.isoDate) >= since && !hasTranscript(r.activity_id));
 	db.close();
-	log(`${pending.length} episode(s) without a transcript.`);
+	log(`${pending.length} episode(s) since ${config.whisper.since} without a transcript.`);
 
 	const deadline = config.whisper.maxMinutes > 0 ? Date.now() + config.whisper.maxMinutes * 60_000 : Infinity;
 	let done = 0, failed = 0;
