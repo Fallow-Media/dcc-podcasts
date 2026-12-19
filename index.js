@@ -6,25 +6,9 @@ const r2 = require('./lib/r2');
 const { getMeetings, resolveVideoUrl } = require('./lib/source');
 const { extractAudio } = require('./lib/audio');
 const { build } = require('./lib/build');
+const { acquireLock } = require('./lib/lock');
 
 const log = (...args) => console.log(new Date().toISOString(), ...args);
-
-// Prevent overlapping runs (e.g. a long catch-up and the scheduled run).
-function acquireLock() {
-	fs.mkdirSync(path.dirname(config.LOCK_PATH), { recursive: true });
-	try {
-		fs.writeFileSync(config.LOCK_PATH, String(process.pid), { flag: 'wx' });
-	} catch (err) {
-		if (err.code !== 'EEXIST') throw err;
-		const pid = parseInt(fs.readFileSync(config.LOCK_PATH, 'utf8'), 10);
-		try { process.kill(pid, 0); return false; } catch { /* stale lock */ }
-		fs.writeFileSync(config.LOCK_PATH, String(process.pid));
-	}
-	const release = () => { try { fs.unlinkSync(config.LOCK_PATH); } catch {} };
-	process.on('exit', release);
-	for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
-	return true;
-}
 
 async function processMeeting(m) {
 	// The file may already be in R2 from a run that crashed before saving to the DB.
@@ -63,7 +47,7 @@ async function processMeeting(m) {
 }
 
 async function main() {
-	if (!acquireLock()) { log('Another run is in progress, exiting.'); return 0; }
+	if (!acquireLock(config.LOCK_PATH)) { log('Another run is in progress, exiting.'); return 0; }
 
 	log('Checking for new meetings…');
 	const now = new Date();

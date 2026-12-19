@@ -107,3 +107,40 @@ main {
         font-size: 24px;
     }
 }
+/* Keep the player in view while reading the transcript. */
+article audio {
+    position: sticky;
+    top: 56px;
+    width: 100%;
+    max-width: 600px;
+    z-index: 1;
+}
+
+.transcript h2 {
+    font-size: 20px;
+    margin-top: 40px;
+}
+
+.transcript .transcript-note {
+    font-size: 14px;
+    color: #444;
+}
+
+.transcript .ts {
+    font: inherit;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: #d4421e;
+    background: none;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 0 6px;
+    margin-right: 4px;
+    cursor: pointer;
+}
+
+.transcript .ts:hover,
+.transcript .ts:focus-visible {
+    color: #fff;
+    background: #d4421e;
+}

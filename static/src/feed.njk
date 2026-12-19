@@ -3,7 +3,7 @@ permalink: "feed.xml"
 eleventyExcludeFromCollections: true
 ---
 <?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:podcast="https://podcastindex.org/namespace/1.0">
   <channel>
     <atom:link href="{{ site.feedUrl }}" rel="self" type="application/rss+xml"/>
     {%- if site.newFeedUrl %}
@@ -40,6 +40,9 @@ eleventyExcludeFromCollections: true
       <content:encoded>{{ meeting.content }}&#10;&#10;Video, agenda and speakers: {{ meeting.guid }}</content:encoded>
       <itunes:summary>{{ meeting.content }}</itunes:summary>
       <itunes:explicit>false</itunes:explicit>
+      {%- if meeting.hasTranscript %}
+      <podcast:transcript url="{{ site.url }}/transcripts/{{ meeting.activity_id }}.vtt" type="text/vtt" language="en"/>
+      {%- endif %}
     </item>
   {%- endfor %}
   </channel>

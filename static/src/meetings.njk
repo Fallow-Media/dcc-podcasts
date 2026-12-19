@@ -26,6 +26,25 @@ permalink: "meeting/{{ meeting.activity_id }}/"
     <audio src="{{ meeting.audio_file_url }}" controls preload="none"></audio>
 
     <p>You can find the video recording of this meeting, as well as the full agenda and speaker details, on <a href="{{meeting.guid}}" target="_blank">the Dublin City Council website</a>.</p>
+
+    {%- if meeting.hasTranscript %}
+    <section class="transcript">
+      <h2>Transcript</h2>
+      <p class="transcript-note">Automatically generated and may contain errors. Speakers are not identified. Select a timestamp to play from that point. Download as <a href="/transcripts/{{ meeting.activity_id }}.txt">text</a> or <a href="/transcripts/{{ meeting.activity_id }}.vtt">subtitles (VTT)</a>.</p>
+      {%- for para in meeting.transcript %}
+      <p><button class="ts" type="button" data-t="{{ para.start | round(2) }}">{{ para.start | timestamp }}</button> {{ para.text }}</p>
+      {%- endfor %}
+    </section>
+    <script>
+      document.querySelector('.transcript').addEventListener('click', (e) => {
+        const t = e.target.closest('.ts');
+        if (!t) return;
+        const audio = document.querySelector('audio');
+        audio.currentTime = parseFloat(t.dataset.t);
+        audio.play();
+      });
+    </script>
+    {%- endif %}
   </article>
 </body>
 </html>
