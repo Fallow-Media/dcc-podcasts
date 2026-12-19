@@ -1,60 +1,46 @@
----json
-{
-  "permalink": "feed.xml",
-  "eleventyExcludeFromCollections": true,
-  "metadata": {
-    "title": "Dublin City Council Meetings",
-    "subtitle": "Dublin City Council Meetings, made available as podcasts.",
-    "language": "en-ie",
-    "url": "https://dcc-meetings.netlify.app/",
-    "author": {
-      "name": "Fallow Media",
-      "email": "dccmeetings@fallowmedia.com"
-    }
-  }
-}
 ---
-<rss xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:googleplay="http://www.google.com/schemas/play-podcasts/1.0" version="2.0">
+permalink: "feed.xml"
+eleventyExcludeFromCollections: true
+---
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
   <channel>
-
-  <atom:link href="https://dcc-meetings.netlify.app/feed.xml" rel="self" type="application/rss+xml"/>
-    <title>{{ metadata.title }}</title>
-    <description>{{ metadata.subtitle }}</description>
-    <website>{{metadata.url}}</website>
-    <link href="{{ metadata.url }}"/>
-    <id>{{ metadata.url }}</id>
+    <atom:link href="{{ site.feedUrl }}" rel="self" type="application/rss+xml"/>
+    {%- if site.newFeedUrl %}
+    <itunes:new-feed-url>{{ site.newFeedUrl }}</itunes:new-feed-url>
+    {%- endif %}
+    <title>Dublin City Council Meetings</title>
+    <link>{{ site.url }}/</link>
+    <description>Dublin City Council meetings, made available as podcasts.</description>
+    <language>en-ie</language>
+    <copyright>Recordings © Dublin City Council</copyright>
     <lastBuildDate>{{ now() }}</lastBuildDate>
     <image>
-        <url>{{metadata.url}}/council-pods-test-image.jpg</url>
-        <title>{{metadata.title}}</title>
-        <link>{{ metadata.url }}</link>
-        </image>
-    <author>
-        <name>{{ metadata.author.name }}</name>
-        <email>{{ metadata.author.email }}</email>
-    </author>
-    <itunes:category text="Government" />
-    <language>en</language>
-    <itunes:image href="{{metadata.url}}/council-pods-test-image.jpg"/>
+      <url>{{ site.url }}/council-pods-test-image.jpg</url>
+      <title>Dublin City Council Meetings</title>
+      <link>{{ site.url }}/</link>
+    </image>
+    <itunes:image href="{{ site.url }}/council-pods-test-image.jpg"/>
+    <itunes:category text="Government"/>
+    <itunes:author>Fallow Media</itunes:author>
     <itunes:owner>
       <itunes:name>Fallow Media</itunes:name>
       <itunes:email>dccmeetings@fallowmedia.com</itunes:email>
     </itunes:owner>
-    <itunes:author>Fallow Media</itunes:author>
-    <itunes:explicit>no</itunes:explicit>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:type>episodic</itunes:type>
   {%- for meeting in podcastData %}
-  <item>
-
-    <title>{{ meeting.title }}</title>
-    <guid isPermaLink="true">{{meeting.guid}}</guid>
-    <enclosure url="{{meeting.audio_file_url}}" length="{{meeting.size}}" type="audio/mpeg"/>
-    <content:encoded>{{meeting.content}}</content:encoded>
-    <itunes:summary>{{meeting.content}}</itunes:summary>
-    <itunes:explicit>no</itunes:explicit>
-    <pubDate>{{ meeting.isoDate | feedDate }}</pubDate>
-    <link>{{meeting.guid}}</link>
-    <description>{{meeting.content}}</description>
-  </item>
+    <item>
+      <title>{{ meeting.title }}</title>
+      <guid isPermaLink="true">{{ meeting.guid }}</guid>
+      <link>{{ site.url }}/meeting/{{ meeting.activity_id }}/</link>
+      <pubDate>{{ meeting.isoDate | feedDate }}</pubDate>
+      <enclosure url="{{ meeting.audio_file_url }}" length="{{ meeting.size }}" type="audio/mpeg"/>
+      <description>{{ meeting.content }}</description>
+      <content:encoded>{{ meeting.content }}&#10;&#10;Video, agenda and speakers: {{ meeting.guid }}</content:encoded>
+      <itunes:summary>{{ meeting.content }}</itunes:summary>
+      <itunes:explicit>false</itunes:explicit>
+    </item>
   {%- endfor %}
   </channel>
 </rss>

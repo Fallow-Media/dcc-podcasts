@@ -1,7 +1,11 @@
 node_modules
-tmp/*.mp3
+tmp/*
+!tmp/placeholder.txt
+logs/
 .env
 .DS_Store
-Dockerfile
-static/dist/**
-seed.js
+static/dist/
+meetings.db-wal
+meetings.db-shm
+meetings.db
+backups/

@@ -11,7 +11,7 @@ permalink: "meeting/{{ meeting.activity_id }}/"
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DCC Podcasts</title>
+    <title>{{ meeting.title }} – Dublin City Council Meetings</title>
     <link rel="stylesheet" href="/css/bundle.css">
 </head>
 <body>
@@ -23,7 +23,7 @@ permalink: "meeting/{{ meeting.activity_id }}/"
     <h1>{{ meeting.title }}</h1>
     <p class="podcast-details">{{ meeting.isoDate | podcastDate }} | {{ meeting.content | podcastLocation }}</p>
     
-    <audio src="{{meeting.audio_file_url}}" controls></audio>
+    <audio src="{{ meeting.audio_file_url }}" controls preload="none"></audio>
 
     <p>You can find the video recording of this meeting, as well as the full agenda and speaker details, on <a href="{{meeting.guid}}" target="_blank">the Dublin City Council website</a>.</p>
   </article>

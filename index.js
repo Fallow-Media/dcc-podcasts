@@ -1,382 +1,101 @@
-const Parser = require('rss-parser');
-const fetch = require('node-fetch');
-const ffmpeg = require('fluent-ffmpeg');
-const AWS = require("aws-sdk");
-const fs = require("fs");
-const Eleventy = require("@11ty/eleventy");
-require('dotenv').config();
+const fs = require('fs');
+const path = require('path');
+const config = require('./lib/config');
+const db = require('./lib/db');
+const r2 = require('./lib/r2');
+const { getMeetings, resolveVideoUrl } = require('./lib/source');
+const { extractAudio } = require('./lib/audio');
+const { build } = require('./lib/build');
 
-// Define the path for the R2 Bucket
-const space_url = process.env.R2_URL;
-const parser = new Parser();
+const log = (...args) => console.log(new Date().toISOString(), ...args);
 
-// Save to the database
-const save_to_db = async (meeting) => {
-	let dataToSave = {
-		activity_id: meeting.meeting_info.activity_id, 
-		audio_file_url: `${space_url}/${meeting.audio_file_name}`, 
-		title: meeting.meeting_info.title, 
-		link: meeting.meeting_info.link, 
-		content: meeting.meeting_info.content, 
-		guid: meeting.meeting_info.guid, 
-		isoDate: meeting.meeting_info.isoDate, 
-		transcript: meeting.meeting_info.transcript,
-		size: meeting.meeting_info.enclosure.size
-	};
-	
-	const db = require('better-sqlite3')('meetings.db');
-	db.pragma('journal_mode = WAL');
-
-	const createTable = "CREATE TABLE IF NOT EXISTS meetings('activity_id' integer PRIMARY KEY, 'audio_file_url' varchar, 'title' varchar, 'link' varchar, 'content' varchar, 'guid' varchar, 'isoDate' varchar, 'transcript' varchar, 'size' integer);"
-	db.exec(createTable);
-
-	const insert = db.prepare('INSERT INTO meetings (activity_id, audio_file_url, title, link, content, guid, isoDate, transcript, size) VALUES (@activity_id, @audio_file_url, @title, @link, @content, @guid, @isoDate, @transcript, @size)');
-
-	const insertMeeting = db.transaction((meeting) => {
-		insert.run(meeting);
-	});
-
-	insertMeeting(dataToSave);
-
-};
-
-/**
- * 
- * @param { string } text 
- * @returns { string } slugified text
- */
-const slugify = text => {
-  return text.toString().toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/[^\w\-]+/g, '')
-    .replace(/\-\-+/g, '-')
-    .replace(/^-+/, '')
-    .replace(/-+$/, '');
-};
-
-
-/**
- *    input - string, path of input file
- *    output - string, path of output file
- *    callback - function, fn (error, result)        
- */
-async function convert(input, output) {
-	await new Promise((resolve, reject) => {
-		try {
-			ffmpeg(input)
-				.noVideo()
-				.output(output)
-				.on('progress', function(progress) {
-					console.log('Processing: ' + progress.percent + '% done');
-				})
-				.on('end', function() {                    
-					console.log('conversion ended');
-					resolve(output);
-				}).on('error', function(err){
-					console.log('error: ', err.code, err.msg);
-					throw new Error(err)
-				}).run();
-		} catch (error) {
-			console.log(error);
-			reject(error);
-		}
-	});
-}
-
-
-/**
- *    input - string, path of input file
- *    output - string, path of output file
- *    callback - function, fn (error, result)    
- */
-async function upload(input, output) {
-	console.log('Uploading File...');
-	const r2Endpoint = new AWS.Endpoint(process.env.R2_ENDPOINT);
-	const s3 = new AWS.S3({
-		endpoint: r2Endpoint, 
-		accessKeyId: process.env.R2_KEY, 
-		secretAccessKey: process.env.R2_SECRET
-	});
-
-	const file = fs.readFileSync(input);
-
-	await new Promise((resolve, reject) => {
-		try {
-			s3.putObject({
-				Bucket: process.env.R2_NAME, 
-				Key: output, 
-				Body: file, 
-				ACL: "public-read"}, (err, data) => {
-				if (err) {
-					throw new Error(err);
-				} else {
-					console.log("Your file has been uploaded successfully!", output);
-					resolve(output);
-				}
-			});
-		} catch (error) {
-			console.log(error);
-			reject(error)
-		}
-	});
-
-}
-
-
-/**
- * audio_file_path – string, path of the file to transcribe
- */
-/* async function transcribe(audio_file_path) {
-	console.log('Beginning Transcription...');
-
-	// Authenticate
-	const speechToText = new SpeechToTextV1({
-		authenticator: new IamAuthenticator({
-			apikey: process.env.IBM_API_KEY,
-		}),
-		serviceUrl: process.env.IBM_API_URL,
-		disableSslVerification: true,
-		maxContentLength: Infinity,
-		maxBodyLength: Infinity
-	});
-
-	// Set the params for the transcription
-	const recognizeParams = {
-		audio: fs.createReadStream(audio_file_path),
-		contentType: 'audio/mp3'
-	};
-
-
-	// Function to stitch the results together after.
-	const stitch = (transcript, name) => {
-		let results = transcript.result.results.map(r => r.alternatives[0].transcript);
-		fs.writeFileSync(`${name}.txt`, results.join(''));
-		console.log('Transcription Finished.');
-	}
-
-	// Begin the transcription.
-	await new Promise((resolve, reject) => {
-		try {
-			speechToText.recognize(recognizeParams)
-			.then(async speechRecognitionResults => {
-
-				// Generate the filename for the transcript
-				let split_a = audio_file_path.split('/');
-				let transcript_file_name = split_a[split_a.length - 1].split('.')[0];
-
-				// Output the full result of Speech-to-Text
-				fs.writeFileSync(`${transcript_file_name}.json`, JSON.stringify(speechRecognitionResults, null, 2));
-
-				// Create the plaintext transcript
-				stitch(speechRecognitionResults, transcript_file_name);
-
-				// Upload the transcripts
-				await upload(`${transcript_file_name}.json`, `${transcript_file_name}.json`);
-				await upload(`${transcript_file_name}.txt`, `${transcript_file_name}.txt`);
-
-				resolve(transcript_file_name);
-			})
-			.catch(err => {
-				console.log('error:', err);
-				throw new Error(err);
-			});
-			
-		} catch (error) {
-			reject(error);
-		}
-	});
-} */
-
-
-async function delete_file(video_file_name) {
-	console.log('Deleting Video File...');
-	fs.unlink(video_file_name, (err) => {
-		if (err) {
-			console.error(err)
-		}
-		return;
-	});
-}
-
-function is_avail(video_link) {
-	return video_link.includes('not-available') ? false : true;
-}
-
-
-const get_remote_files = async () => {
-    const r2Endpoint = new AWS.Endpoint(process.env.R2_ENDPOINT);
-	const s3 = new AWS.S3({
-		endpoint: r2Endpoint, 
-		accessKeyId: process.env.R2_KEY, 
-		secretAccessKey: process.env.R2_SECRET
-	});
-
-	let data = await new Promise((resolve, reject) => {
-		try {
-            s3.listObjectsV2({Bucket: process.env.R2_NAME}, function(err, data) {
-                if (err) {reject(err)} else {
-                    resolve(data.Contents);
-                };
-            });
-		} catch (error) {
-			console.log(error);
-			reject(error)
-		}
-	});
-
-    return data.reduce((r, f) => {
-        if (f.Key.includes(".mp3")) {
-            r.push({
-                activity_id: f.Key.split("_")[0],
-                url: `${space_url}/${f.Key}`,
-                size: f.Size
-            })
-        }
-        return r;
-    }, []);
-}
-
-
-function is_new(activity_id, files) {
-	return (files.find(f => f.activity_id == activity_id)) ? false : true;
-}
-
-const get_link = async (redirect_link) => {
+// Prevent overlapping runs (e.g. a long catch-up and the scheduled run).
+function acquireLock() {
+	fs.mkdirSync(path.dirname(config.LOCK_PATH), { recursive: true });
 	try {
-		return await fetch(redirect_link).then(res => res.url);
-	} catch (error) {
-		console.error(error);
-		throw(error);
+		fs.writeFileSync(config.LOCK_PATH, String(process.pid), { flag: 'wx' });
+	} catch (err) {
+		if (err.code !== 'EEXIST') throw err;
+		const pid = parseInt(fs.readFileSync(config.LOCK_PATH, 'utf8'), 10);
+		try { process.kill(pid, 0); return false; } catch { /* stale lock */ }
+		fs.writeFileSync(config.LOCK_PATH, String(process.pid));
 	}
+	const release = () => { try { fs.unlinkSync(config.LOCK_PATH); } catch {} };
+	process.on('exit', release);
+	for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+	return true;
 }
 
-function get_meeting_info(item, activity_id) {
-	return {
-		title: item.title,
-		link: item.link,
-		content: item.content,
-		guid: item.guid,
-		pubDate: item.pubDate,
-		isoDate: item.isoDate,
-		activity_id: parseInt(activity_id),
-		transcript: null,
-		enclosure: {
-			url: null,
-			size: null
-		},
-		itunesExplicit: false,
-		itunesSummary: item.content
-	}
-}
+async function processMeeting(m) {
+	// The file may already be in R2 from a run that crashed before saving to the DB.
+	let size = await r2.head(m.key);
 
-const get_size = async (audio_file_name) => {
-	const stats = fs.statSync(`./tmp/${audio_file_name}`);
-	return stats.size;
-}
+	if (size == null) {
+		const videoUrl = await resolveVideoUrl(m.activityId);
+		if (!videoUrl) { log(`  not available yet, skipping`); return false; }
 
-const pipeline = async (activity) => {
-
-	let { video_link, audio_file_name } = activity;
-
-	await convert(video_link, `./tmp/${audio_file_name}`);
-
-	activity.meeting_info.enclosure.size = await get_size(audio_file_name);
-	activity.meeting_info.enclosure.url = `${space_url}/${audio_file_name}`;
-
-	await upload(`./tmp/${audio_file_name}`, audio_file_name); 
-
-	// return await transcribe(`./tmp/${audio_file_name}`);
-}
-
-const check_for_new = async () => {
-
-	// Setup the RSS feeds
-	let dcc_feed = await parser.parseURL('https://dublincity.public-i.tv/core/data/7844');
-
-	let files = await get_remote_files();
-
-	let newActivities = [];
-
-	let i = 0;
-
-	for (const item of dcc_feed.items) {
-
-		i++;
-
-		// Maximum of 10 new items at a time, because Netlify times out the build after 20 minutes.
-		if (i == 11) break;
-
-		// Get the id of this particular meeting
-		let link_split = item.link.split('/');
-		let activity_id = link_split[link_split.length - 1];
-
-		// Create the initial link (which redirects to the actual video).
-		let redirect_link = `https://dublincity.public-i.tv/core/redirect/download_webcast/${activity_id}/video.mp4`;
-
-		// Get the actual video link.
-		let video_link = await get_link(redirect_link);
-
-		// Create the file names.
-		let audio_file_name = `${activity_id}_${slugify(item.title)}.mp3`;
-
-		// Make sure the video is available
-		if (!is_avail(video_link)) continue;
-
-		// Check if the video is new
-		if (!is_new(activity_id, files)) continue;
-
-		// Get the meeting info to include with the podcast episode.
-		let meeting_info = get_meeting_info(item, activity_id);
-
-		let activity = {
-			video_link: video_link,
-			audio_file_name: audio_file_name,
-			meeting_info: meeting_info
+		fs.mkdirSync(config.TMP_DIR, { recursive: true });
+		const tmpFile = path.join(config.TMP_DIR, m.key);
+		try {
+			log(`  extracting audio…`);
+			await extractAudio(videoUrl, tmpFile, { title: m.title, date: m.isoDate });
+			size = fs.statSync(tmpFile).size;
+			log(`  uploading ${(size / 1e6).toFixed(1)} MB…`);
+			await r2.upload(tmpFile, m.key);
+		} finally {
+			fs.rmSync(tmpFile, { force: true });
 		}
-
-		newActivities.push(activity);
-
-	}
-
-	console.log({newActivities});
-
-	if (newActivities.length > 0) {
-
-		console.log("New Activities: ", newActivities.length);
-
-		// Convert the videos and upload them to R2
-		for (const activity of newActivities) {
-			await pipeline(activity);
-			await save_to_db(activity);
-			await delete_file(`./tmp/${activity.audio_file_name}`);
-		}
-		
-		return true;
 	} else {
-		return false;
+		log(`  already in R2, recording in DB`);
 	}
+
+	db.insert({
+		activity_id: m.activityId,
+		audio_file_url: r2.publicUrl(m.key),
+		title: m.title,
+		link: m.link,
+		content: m.content,
+		guid: m.guid,
+		isoDate: m.isoDate,
+		size,
+	});
+	return true;
 }
 
-(async () => {
-	let elev = new Eleventy( "./static/src", "./static/dist", {
-		// --quiet
-		quietMode: true,
-	
-		// --config
-		configPath: ".eleventy.js",
-	
-	  });
-	
-	// Check for new episodes, convert and add to the feed if so.
-	console.log("Checking for new pods...");
-	let newEps = await check_for_new();
+async function main() {
+	if (!acquireLock()) { log('Another run is in progress, exiting.'); return 0; }
 
-	if (newEps === true) {
-		console.log("New episodes added, rebuilding site...");
-		// Rebuild the site.
-		await elev.write();
-	} else {
-		console.log("No new episodes, skipping rebuild.");
+	log('Checking for new meetings…');
+	const now = new Date();
+	const pending = (await getMeetings()).filter(m =>
+		!db.has(m.activityId) &&
+		// Skip upcoming meetings and ones the council hasn't finished processing.
+		(!m.processedDate || m.processedDate <= now)
+	);
+	const queue = config.MAX_PER_RUN > 0 ? pending.slice(0, config.MAX_PER_RUN) : pending;
+	log(`${pending.length} new meeting(s) found, processing ${queue.length}.`);
+
+	let added = 0, failed = 0;
+	for (const [i, m] of queue.entries()) {
+		log(`[${i + 1}/${queue.length}] ${m.activityId} ${m.title} (${m.isoDate?.slice(0, 10)})`);
+		try {
+			if (await processMeeting(m)) added++;
+		} catch (err) {
+			failed++;
+			log(`  FAILED: ${err.message}`);
+		}
 	}
-	process.exit(0);
-})();
+
+	log(`Added ${added}, failed ${failed}. Building site…`);
+	db.close();
+	await build();
+	log('Done.');
+	return failed > 0 ? 1 : 0;
+}
+
+if (require.main === module) {
+	main().then(code => process.exit(code), err => {
+		log('Fatal:', err);
+		process.exit(1);
+	});
+}

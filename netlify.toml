@@ -1,0 +1,5 @@
+# The old Netlify site only redirects to dccpod.fallowmedia.com now.
+# The podcast itself is built on the Mac mini and deployed to Cloudflare Pages.
+[build]
+  command = "echo 'redirect only'"
+  publish = "netlify-redirect"
